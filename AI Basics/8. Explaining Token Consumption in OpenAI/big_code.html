@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jitter Playground — Big JavaScript Jitter Animation</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #0f1530;
+      --text: #e8ecff;
+      --muted: #a9b1d6;
+      --accent: #7aa2f7;
+      --accent-2: #9ece6a;
+      --bad: #f7768e;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 70% -20%, #1a2248 0%, var(--bg) 40%, #050814 100%);
+      color: var(--text); overflow-x: hidden;
+    }
+
+    header { padding: 24px 20px 8px; }
+    h1 {
+      margin: 0; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05;
+      font-size: clamp(28px, 4vw, 42px);
+      text-shadow: 0 2px 20px rgba(122,162,247,.35);
+    }
+    h1 span { display: inline-block; }
+
+    p.topline { margin: 8px 0 0; color: var(--muted); }
+
+    .wrap {
+      display: grid; grid-template-columns: 360px 1fr; gap: 18px; align-items: start;
+      padding: 10px 20px 24px; max-width: 1400px; margin: 0 auto;
+    }
+
+    @media (max-width: 980px) {
+      .wrap { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.02));
+      border: 1px solid rgba(148,163,184,.18);
+      border-radius: 18px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3);
+      position: sticky; top: 12px;
+    }
+    .panel h2 { font-size: 16px; margin: 6px 0 12px; color: var(--accent-2); letter-spacing: .08em; text-transform: uppercase; }
+
+    .row { display:flex; align-items:center; gap:10px; padding: 8px 0; }
+    .row label { width: 140px; color: var(--muted); font-size: 13px; }
+    .row input[type="range"] { flex: 1; }
+    .row input[type="number"], .row input[type="text"] { width: 120px; background: #0c1227; color: var(--text); border: 1px solid rgba(148,163,184,.2); border-radius: 10px; padding: 6px 10px; }
+    .row input[type="checkbox"] { transform: scale(1.2); }
+
+    .buttons { display:flex; flex-wrap: wrap; gap:8px; margin-top: 8px; }
+    button {
+      background: linear-gradient(180deg, #243157, #121a36);
+      color: var(--text); border: 1px solid rgba(122,162,247,.35); padding: 10px 12px; border-radius: 12px; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(122,162,247,.15), inset 0 0 0 1px rgba(0,0,0,.6);
+      transition: transform .08s ease, box-shadow .2s ease, filter .2s ease;
+    }
+    button:hover { transform: translateY(-1px); filter: brightness(1.1); }
+    button:active { transform: translateY(1px) scale(.98); }
+
+    .demo-grid {
+      display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; align-items: stretch; min-height: 50vh;
+    }
+
+    .card {
+      grid-column: span 6;
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));
+      border: 1px solid rgba(148,163,184,.18);
+      border-radius: 18px; padding: 14px; position: relative; overflow: hidden;
+    }
+
+    .card h3 { margin: 8px 0 10px; font-size: 18px; letter-spacing: .02em; }
+    .card p { margin: 0; color: var(--muted); }
+
+    .badge { position: absolute; top: 10px; right: 10px; font-size: 11px; color: #0a0d1b; background: #a2b9ff; padding: 4px 8px; border-radius: 999px; font-weight: 700; letter-spacing: .06em; }
+
+    canvas { display: block; width: 100%; height: 320px; background: radial-gradient(600px 400px at 20% -50%, rgba(154,231,255,.05), rgba(0,0,0,.2)), #080e1f; border-radius: 14px; border: 1px solid rgba(255,255,255,.05); }
+
+    /* DOM jitter demo targets */
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .tag {
+      padding: 8px 10px; border-radius: 14px; border: 1px dashed rgba(122,162,247,.5); color: var(--accent);
+      background: rgba(122,162,247,.06);
+      display: inline-flex; align-items:center; gap: 8px;
+      will-change: transform; /* hint for perf */
+    }
+
+    .jitter-me { display:inline-block; will-change: transform; }
+
+    /* SVG block */
+    .svg-wrap { background: #0a1127; border-radius: 12px; border: 1px solid rgba(255,255,255,.06); padding: 10px; }
+
+    /* Subtle CSS-only jitter (fallback) */
+    @keyframes tiny-jitter {
+      0% { transform: translate(0,0) rotate(0deg); }
+      25% { transform: translate(1px,-1px) rotate(-.3deg); }
+      50% { transform: translate(-1px,1px) rotate(.2deg); }
+      75% { transform: translate(1px,1px) rotate(-.2deg); }
+      100% { transform: translate(0,0) rotate(0deg); }
+    }
+    .css-jitter { animation: tiny-jitter .6s infinite; }
+
+    footer { color: var(--muted); text-align:center; padding: 24px 0 60px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="title">JavaScript <span class="jitter-me">Jitter</span> Playground</h1>
+    <p class="topline">A big, batteries-included collection of jitter / wiggle / wobble animation techniques: Canvas particles, DOM transforms, SVG noise, image glitching, and more — all tunable and seedable.</p>
+  </header>
+
+  <div class="wrap">
+    <!-- Control Panel -->
+    <section class="panel">
+      <h2>Controls</h2>
+      <div class="row">
+        <label for="amp">Amplitude (px/deg)</label>
+        <input id="amp" type="range" min="0" max="50" step="1" value="14" />
+        <input id="ampNum" type="number" min="0" max="50" step="1" value="14" />
+      </div>
+      <div class="row">
+        <label for="freq">Frequency (Hz)</label>
+        <input id="freq" type="range" min="0.1" max="8" step="0.1" value="2.2" />
+        <input id="freqNum" type="number" min="0.1" max="8" step="0.1" value="2.2" />
+      </div>
+      <div class="row">
+        <label for="smooth">Smooth (Noise)</label>
+        <input id="smooth" type="checkbox" checked />
+      </div>
+      <div class="row">
+        <label for="seed">Seed</label>
+        <input id="seed" type="text" value="20250816" />
+        <button id="applySeed">Apply</button>
+      </div>
+      <div class="row">
+        <label>Targets</label>
+        <div style="display:flex; gap:10px; flex-wrap:wrap">
+          <label><input type="checkbox" id="t-dom" checked/> DOM</label>
+          <label><input type="checkbox" id="t-text" checked/> Text</label>
+          <label><input type="checkbox" id="t-canvas" checked/> Canvas</label>
+          <label><input type="checkbox" id="t-svg" checked/> SVG</label>
+          <label><input type="checkbox" id="t-glitch" checked/> Glitch</label>
+        </div>
+      </div>
+      <div class="buttons">
+        <button id="pauseResume">Pause</button>
+        <button id="randomize">Randomize Seed</button>
+        <button id="resetAll">Reset</button>
+        <button id="boost">Turbo (x2s)</button>
+      </div>
+      <p style="color:var(--muted); font-size:12px; margin-top:10px;">Tip: Toggle <b>Smooth</b> for perlin-style noise vs. choppy random. All effects are independent subscribers to a shared jitter clock.</p>
+    </section>
+
+    <!-- Demos -->
+    <section class="demo-grid">
+      <article class="card" style="grid-column: span 12;">
+        <span class="badge">Canvas</span>
+        <h3>Noise-driven particle jitter (Canvas 2D)</h3>
+        <canvas id="particleCanvas" width="1400" height="320"></canvas>
+        <p>Thousands of particles jitter using 2D simplex noise. Frequency and amplitude are governed by the global controls.</p>
+      </article>
+
+      <article class="card">
+        <span class="badge">DOM</span>
+        <h3>DOM element jitter</h3>
+        <p>Each tag is independently jittered via <code>transform: translate/rotate</code>.</p>
+        <div class="tag-cloud" id="domCloud">
+          <span class="tag" data-jitter>JavaScript</span>
+          <span class="tag" data-jitter>Canvas</span>
+          <span class="tag" data-jitter>SVG</span>
+          <span class="tag" data-jitter>Noise</span>
+          <span class="tag" data-jitter>Wiggle</span>
+          <span class="tag" data-jitter>Wobble</span>
+          <span class="tag" data-jitter>Glitch</span>
+          <span class="tag" data-jitter>RNG</span>
+          <span class="tag" data-jitter>Seedable</span>
+          <span class="tag" data-jitter>requestAnimationFrame</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="badge">Text</span>
+        <h3>Jittered text by letters</h3>
+        <p id="jitterText" style="font-size: clamp(18px, 2.4vw, 28px); margin-top:8px; line-height:1.4;">
+          Jitter makes motion feel alive — from subtle UI micro-interactions to chaotic FX.
+        </p>
+      </article>
+
+      <article class="card">
+        <span class="badge">SVG</span>
+        <h3>SVG turbulence displacement</h3>
+        <div class="svg-wrap">
+          <svg viewBox="0 0 600 180" width="100%" height="180">
+            <defs>
+              <filter id="wobbleFilter">
+                <feTurbulence id="turb" type="fractalNoise" baseFrequency="0.002" numOctaves="2" seed="5" />
+                <feDisplacementMap in="SourceGraphic" scale="20" xChannelSelector="R" yChannelSelector="G" />
+              </filter>
+            </defs>
+            <g filter="url(#wobbleFilter)">
+              <rect x="0" y="0" width="600" height="180" rx="14" fill="#0b132e" stroke="rgba(255,255,255,.1)" />
+              <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="42" font-weight="800" fill="#9ece6a">SVG Wobble</text>
+            </g>
+          </svg>
+        </div>
+        <p>We jitter the <code>baseFrequency</code> of <code>feTurbulence</code> over time.</p>
+      </article>
+
+      <article class="card" style="grid-column: span 12;">
+        <span class="badge">Glitch</span>
+        <h3>Image glitch jitter (upload any image)</h3>
+        <input type="file" id="imgInput" accept="image/*" />
+        <canvas id="glitchCanvas" width="1400" height="360" style="margin-top:10px"></canvas>
+        <p>Random horizontal band shifts and color channel offsets driven by the jitter clock. Works without an image too (it draws a placeholder).</p>
+      </article>
+
+    </section>
+  </div>
+
+  <footer>
+    Built with vanilla JS. No external libs.
+  </footer>
+
+  <script>
+    // ================================
+    // Math & Utilities
+    // ================================
+    class XorShift32 {
+      constructor(seed = 123456789) { this.state = seed >>> 0 || 1; }
+      next() {
+        let x = this.state >>> 0;
+        x ^= x << 13; x >>>= 0;
+        x ^= x << 17; x >>>= 0;
+        x ^= x >>> 15; x >>>= 0;
+        this.state = x >>> 0;
+        return this.state / 0xFFFFFFFF;
+      }
+      reseed(n) { this.state = (n >>> 0) || 1; }
+    }
+
+    // Simple (lightweight) 2D simplex-ish noise (not perfect simplex, but smooth and fast)
+    // Based on Stefan Gustavson's Simplex Noise, adapted to be compact.
+    class Simplex2D {
+      constructor(seed = 0) {
+        this.perm = new Uint8Array(512);
+        const rand = new XorShift32(seed || 1);
+        const p = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) p[i] = i;
+        // Fisher-Yates shuffle
+        for (let i = 255; i > 0; i--) {
+          const r = Math.floor(rand.next() * (i + 1));
+          const tmp = p[i]; p[i] = p[r]; p[r] = tmp;
+        }
+        for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+      }
+      noise(xin, yin) {
+        const F2 = 0.5 * (Math.sqrt(3) - 1);
+        const G2 = (3 - Math.sqrt(3)) / 6;
+        let n0, n1, n2;
+        let s = (xin + yin) * F2;
+        let i = Math.floor(xin + s);
+        let j = Math.floor(yin + s);
+        let t = (i + j) * G2;
+        let X0 = i - t;
+        let Y0 = j - t;
+        let x0 = xin - X0;
+        let y0 = yin - Y0;
+        let i1, j1;
+        if (x0 > y0) { i1 = 1; j1 = 0; } else { i1 = 0; j1 = 1; }
+        let x1 = x0 - i1 + G2;
+        let y1 = y0 - j1 + G2;
+        let x2 = x0 - 1 + 2 * G2;
+        let y2 = y0 - 1 + 2 * G2;
+        let ii = i & 255;
+        let jj = j & 255;
+        let gi0 = this.perm[ii + this.perm[jj]] % 12;
+        let gi1 = this.perm[ii + i1 + this.perm[jj + j1]] % 12;
+        let gi2 = this.perm[ii + 1 + this.perm[jj + 1]] % 12;
+        const grad = [
+          [1,1],[-1,1],[1,-1],[-1,-1],
+          [1,0],[-1,0],[1,0],[-1,0],
+          [0,1],[0,-1],[0,1],[0,-1]
+        ];
+        let t0 = 0.5 - x0*x0 - y0*y0;
+        if (t0 < 0) n0 = 0; else { t0 *= t0; n0 = t0 * t0 * (grad[gi0][0]*x0 + grad[gi0][1]*y0); }
+        let t1 = 0.5 - x1*x1 - y1*y1;
+        if (t1 < 0) n1 = 0; else { t1 *= t1; n1 = t1 * t1 * (grad[gi1][0]*x1 + grad[gi1][1]*y1); }
+        let t2 = 0.5 - x2*x2 - y2*y2;
+        if (t2 < 0) n2 = 0; else { t2 *= t2; n2 = t2 * t2 * (grad[gi2][0]*x2 + grad[gi2][1]*y2); }
+        return 70 * (n0 + n1 + n2); // scale to roughly [-1,1]
+      }
+    }
+
+    // ================================
+    // Shared Jitter Clock
+    // ================================
+    const jitter = {
+      amp: 14,
+      freq: 2.2,
+      smooth: true,
+      seed: 20250816,
+      t: 0,
+      speedMultiplier: 1,
+      playing: true,
+      rng: new XorShift32(20250816),
+      noise: new Simplex2D(20250816),
+      subscribers: new Set(),
+      subscribe(cb){ this.subscribers.add(cb); },
+      unsubscribe(cb){ this.subscribers.delete(cb); },
+      setSeed(s){
+        const n = hashToInt(s);
+        this.seed = n; this.rng.reseed(n); this.noise = new Simplex2D(n);
+      },
+    };
+
+    function hashToInt(str){
+      if (typeof str === 'number') return str >>> 0;
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < String(str).length; i++) {
+        h ^= String(str).charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    // Animation loop
+    let last = performance.now();
+    function tick(now){
+      const dt = Math.min(0.05, (now - last) / 1000) * jitter.speedMultiplier; // clamp 50ms
+      last = now;
+      if (jitter.playing) {
+        jitter.t += dt;
+        for (const cb of jitter.subscribers) cb(jitter.t, dt);
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // ================================
+    // Canvas Particles
+    // ================================
+    class ParticleField {
+      constructor(canvas){
+        this.canvas = canvas; this.ctx = canvas.getContext('2d');
+        this.particles = [];
+        this.count = Math.min(1800, Math.floor(canvas.width * canvas.height / 1200));
+        this.reset();
+        jitter.subscribe(this.update.bind(this));
+        addEventListener('resize', () => this.resize());
+      }
+      reset(){
+        this.particles.length = 0;
+        const rng = jitter.rng;
+        for (let i=0;i<this.count;i++){
+          this.particles.push({
+            x: rng.next() * this.canvas.width,
+            y: rng.next() * this.canvas.height,
+            r: 0.6 + rng.next() * 1.6,
+            hue: 210 + rng.next()*70,
+            off: rng.next()*1000
+          });
+        }
+      }
+      resize(){
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        const rect = this.canvas.getBoundingClientRect();
+        this.canvas.width = rect.width * dpr; this.canvas.height = rect.height * dpr;
+        this.ctx.setTransform(dpr,0,0,dpr,0,0);
+        this.count = Math.min(2200, Math.floor(this.canvas.width * this.canvas.height / 1400));
+        this.reset();
+      }
+      update(t, dt){
+        if (!document.getElementById('t-canvas').checked) return;
+        const {ctx, canvas, particles} = this;
+        const amp = +document.getElementById('amp').value;
+        const freq = +document.getElementById('freq').value;
+        const smooth = document.getElementById('smooth').checked;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i=0;i<particles.length;i++){
+          const p = particles[i];
+          const nx = smooth ? jitter.noise.noise((p.x*0.005)+t*freq*0.4, (p.y*0.005)+p.off) : (jitter.rng.next()*2-1);
+          const ny = smooth ? jitter.noise.noise((p.y*0.005)+p.off, (p.x*0.005)-t*freq*0.3) : (jitter.rng.next()*2-1);
+          const jx = nx * amp * 0.8; const jy = ny * amp * 0.8;
+          const x = p.x + jx; const y = p.y + jy;
+          ctx.beginPath();
+          ctx.arc(x, y, p.r, 0, Math.PI*2);
+          ctx.fillStyle = `hsla(${p.hue}, 90%, 65%, 0.7)`;
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+
+    // ================================
+    // DOM Element Jitter
+    // ================================
+    class DOMJitter {
+      constructor(selector='[data-jitter]'){
+        this.elems = Array.from(document.querySelectorAll(selector)).map((el, i)=>({el, off:i*13+3}));
+        jitter.subscribe(this.update.bind(this));
+      }
+      update(t){
+        if (!document.getElementById('t-dom').checked) return;
+        const amp = +document.getElementById('amp').value;
+        const freq = +document.getElementById('freq').value;
+        const smooth = document.getElementById('smooth').checked;
+        for (const {el, off} of this.elems){
+          const n1 = smooth ? jitter.noise.noise(off + t*freq, off*2) : (jitter.rng.next()*2-1);
+          const n2 = smooth ? jitter.noise.noise(off*2, off + t*freq*1.3) : (jitter.rng.next()*2-1);
+          const n3 = smooth ? jitter.noise.noise(off*3, off + t*freq*0.7) : (jitter.rng.next()*2-1);
+          const x = n1 * amp;
+          const y = n2 * amp;
+          const r = n3 * amp * 0.6; // degrees
+          el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${r.toFixed(2)}deg)`;
+        }
+      }
+    }
+
+    // ================================
+    // Text per-letter jitter
+    // ================================
+    class TextJitter {
+      constructor(p){
+        this.host = p; this.spans = [];
+        const content = p.textContent.trim();
+        p.textContent = '';
+        for (let i=0;i<content.length;i++){
+          const s = document.createElement('span');
+          s.textContent = content[i];
+          s.className = 'jitter-me';
+          s.style.display = 'inline-block';
+          s.style.willChange = 'transform';
+          p.appendChild(s);
+          this.spans.push({el:s, off:i*7+1});
+        }
+        jitter.subscribe(this.update.bind(this));
+      }
+      update(t){
+        if (!document.getElementById('t-text').checked) return;
+        const amp = +document.getElementById('amp').value * 0.6;
+        const freq = +document.getElementById('freq').value * 1.1;
+        const smooth = document.getElementById('smooth').checked;
+        for (const {el, off} of this.spans){
+          const n1 = smooth ? jitter.noise.noise(off + t*freq*1.1, off*0.37) : (jitter.rng.next()*2-1);
+          const n2 = smooth ? jitter.noise.noise(off*0.61, off + t*freq*0.9) : (jitter.rng.next()*2-1);
+          el.style.transform = `translate(${(n1*amp).toFixed(2)}px, ${(n2*amp).toFixed(2)}px)`;
+        }
+      }
+    }
+
+    // ================================
+    // SVG Turbulence Jitter
+    // ================================
+    class SVGTurbulenceJitter {
+      constructor(){
+        this.turb = document.getElementById('turb');
+        jitter.subscribe(this.update.bind(this));
+      }
+      update(t){
+        if (!document.getElementById('t-svg').checked) return;
+        const base = 0.002;
+        const freq = +document.getElementById('freq').value;
+        const amp = +document.getElementById('amp').value;
+        const smooth = document.getElementById('smooth').checked;
+        const n = smooth ? Math.abs(jitter.noise.noise(100 + t*freq*0.5, 200)) : Math.abs(jitter.rng.next()*2-1);
+        const f = base + n * (amp/2000); // tiny change
+        this.turb.setAttribute('baseFrequency', f.toFixed(4));
+      }
+    }
+
+    // ================================
+    // Image Glitch Jitter
+    // ================================
+    class Glitcher {
+      constructor(canvas){
+        this.canvas = canvas; this.ctx = canvas.getContext('2d');
+        this.image = null; this.placeholder();
+        document.getElementById('imgInput').addEventListener('change', (e)=>this.load(e));
+        jitter.subscribe(this.update.bind(this));
+        addEventListener('resize', ()=>this.resize());
+      }
+      placeholder(){
+        const g = this.ctx;
+        const {width:w, height:h} = this.canvas;
+        g.fillStyle = '#0b1125'; g.fillRect(0,0,w,h);
+        g.fillStyle = 'rgba(255,255,255,.06)';
+        for (let y=0;y<h;y+=12){ g.fillRect(0,y,w,1); }
+        g.fillStyle = '#9aa7d9'; g.font = 'bold 36px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('Upload an image to glitch', w/2, h/2);
+      }
+      async load(e){
+        const file = e.target.files[0]; if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image(); img.src = url; await img.decode();
+        this.image = img; this.resize();
+      }
+      resize(){
+        const dpr = Math.min(2, devicePixelRatio||1);
+        const rect = this.canvas.getBoundingClientRect();
+        this.canvas.width = rect.width * dpr; this.canvas.height = rect.height * dpr;
+        this.ctx.setTransform(dpr,0,0,dpr,0,0);
+        if (!this.image) this.placeholder();
+      }
+      update(t){
+        if (!document.getElementById('t-glitch').checked) return;
+        const g = this.ctx; const {width:w, height:h} = this.canvas;
+        g.clearRect(0,0,w,h);
+        if (this.image){
+          // cover-fit draw
+          const img = this.image; const ar = img.width/img.height; const cr = w/h;
+          let dw, dh, dx, dy;
+          if (ar > cr){ dh = h; dw = dh*ar; dx = (w-dw)/2; dy=0; } else { dw = w; dh = dw/ar; dx=0; dy=(h-dh)/2; }
+          g.drawImage(img, dx, dy, dw, dh);
+        } else {
+          this.placeholder();
+        }
+        // Apply band shifts
+        const bands = 16; const amp = +document.getElementById('amp').value; const freq = +document.getElementById('freq').value;
+        for (let i=0;i<bands;i++){
+          const y = Math.floor((i/bands) * h);
+          const bh = Math.floor(h/bands * (0.6 + jitter.rng.next()*0.8));
+          const n = jitter.smooth ? jitter.noise.noise(i*3 + t*freq*3, i*7) : (jitter.rng.next()*2-1);
+          const dx = Math.floor(n * amp * 6);
+          const imgData = g.getImageData(0, Math.max(0,y), w, Math.min(bh, h-y));
+          g.putImageData(imgData, dx, Math.max(0,y));
+        }
+        // Slight RGB channel offset
+        const offset = Math.floor((jitter.smooth ? Math.abs(jitter.noise.noise(9, t*freq*5)) : jitter.rng.next()) * 6 + 2);
+        const imgData = g.getImageData(0,0,w,h);
+        const data = imgData.data;
+        for (let i=0;i<data.length; i+=4){
+          // shift red forward, blue backward
+          const j = i + offset*4; const k = i - offset*4;
+          if (j < data.length) data[i] = data[j];
+          if (k >= 0) data[i+2] = data[k+2];
+        }
+        g.putImageData(imgData,0,0);
+      }
+    }
+
+    // ================================
+    // Wire up everything
+    // ================================
+    const particle = new ParticleField(document.getElementById('particleCanvas'));
+    particle.resize();
+    const domJ = new DOMJitter('[data-jitter]');
+    const textJ = new TextJitter(document.getElementById('jitterText'));
+    const svgJ = new SVGTurbulenceJitter();
+    const glitch = new Glitcher(document.getElementById('glitchCanvas'));
+
+    // Controls
+    const amp = document.getElementById('amp');
+    const ampNum = document.getElementById('ampNum');
+    const freq = document.getElementById('freq');
+    const freqNum = document.getElementById('freqNum');
+    const smooth = document.getElementById('smooth');
+    const pauseResume = document.getElementById('pauseResume');
+
+    function syncRangeAndNumber(range, number){
+      range.addEventListener('input', ()=>{ number.value = range.value; });
+      number.addEventListener('input', ()=>{ range.value = number.value; });
+    }
+    syncRangeAndNumber(amp, ampNum);
+    syncRangeAndNumber(freq, freqNum);
+
+    document.getElementById('applySeed').addEventListener('click', ()=>{
+      const s = document.getElementById('seed').value || Date.now();
+      jitter.setSeed(s);
+      particle.reset();
+    });
+    document.getElementById('randomize').addEventListener('click', ()=>{
+      const s = (Math.random()*1e9)>>>0; document.getElementById('seed').value = s; jitter.setSeed(s); particle.reset();
+    });
+    document.getElementById('resetAll').addEventListener('click', ()=>{
+      amp.value = ampNum.value = 14; freq.value = freqNum.value = 2.2; smooth.checked = true;
+      document.getElementById('t-dom').checked = document.getElementById('t-text').checked = document.getElementById('t-canvas').checked = document.getElementById('t-svg').checked = document.getElementById('t-glitch').checked = true;
+      jitter.speedMultiplier = 1; document.getElementById('boost').textContent = 'Turbo (x2s)';
+    });
+    document.getElementById('boost').addEventListener('click', (e)=>{
+      jitter.speedMultiplier = (jitter.speedMultiplier === 1) ? 2 : 1;
+      e.target.textContent = jitter.speedMultiplier === 2 ? 'Turbo: ON' : 'Turbo (x2s)';
+    });
+
+    pauseResume.addEventListener('click', ()=>{
+      jitter.playing = !jitter.playing;
+      pauseResume.textContent = jitter.playing ? 'Pause' : 'Play';
+    });
+
+    // Accessibility: reduce motion
+    const mq = matchMedia('(prefers-reduced-motion: reduce)');
+    function applyReducedMotion(){
+      if (mq.matches){
+        jitter.playing = false; pauseResume.textContent = 'Play (reduced motion)';
+        document.querySelectorAll('.css-jitter').forEach(el=> el.style.animation = 'none');
+      }
+    }
+    mq.addEventListener?.('change', applyReducedMotion);
+    applyReducedMotion();
+
+    // Title subtle CSS fallback jitter if animations paused
+    const titleJitterSpan = document.querySelector('#title .jitter-me');
+    const observer = new MutationObserver(()=>{
+      if (!jitter.playing){ titleJitterSpan.classList.add('css-jitter'); } else { titleJitterSpan.classList.remove('css-jitter'); }
+    });
+    observer.observe(pauseResume, { attributes:true, childList:true, subtree:true });
+  </script>
+</body>
+</html>
